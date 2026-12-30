@@ -281,6 +281,7 @@ final class MediaCodecFramePresenter {
     }
 
     void resetAccumulators() {
+        spacing.reset();
         lastResidencyShouldDrop = false;
         r.nanoPacer.reset();
         nanoPacerActive = false;
@@ -583,7 +584,11 @@ final class MediaCodecFramePresenter {
         return true;
     }
 
+    private final AdaptiveSpacing spacing = new AdaptiveSpacing();
+    private boolean spacingLogged;
+
     int releaseNewestOutput(int outIndex, long ptsUs, BufferInfo info, long outputDrainStartNs) {
+        long spacingDue = r.prefs.adaptiveSpacing ? r.nowNs() : 0;
         int lastIndex = outIndex;
         long lastPtsUs = ptsUs;
         // Latency mode takes the newest output. Smooth modes only catch up
@@ -846,6 +851,22 @@ final class MediaCodecFramePresenter {
                 displayAtNs = displayQueueDrop ? 0 : r.vsyncPacer.directDisplayNs(lastPtsUs, releaseNs, caughtUp);
                 handoffAtNs = displayQueueDrop ? 0 : r.vsyncPacer.directHandoffNs(releaseNs, displayAtNs);
             }
+            // Only decorate a stock immediate timestamp. The existing slot planner,
+            // catch-up, queue watch and host clock keep sole ownership of their turns.
+            boolean spaced = false;
+            if (r.prefs.adaptiveSpacing) {
+                if (directLowestLatency && !r.prefs.ultraLowLatency && !fastVsyncActive && !immediateActive
+                        && !exceedsRefresh && !caughtUp && !displayQueueDrop && appliedAvOffsetMs == 0
+                        && r.prefs.releaseMode() == PreferenceConfiguration.LOW_LATENCY_RELEASE_STANDARD
+                        && r.streamFrameRateMilliHz == 60_000 && !r.vsyncPacer.holdsForExternalDisplay()
+                        && !r.vsyncPacer.adaptiveInUse() && !r.hostPhaseLock
+                        && displayAtNs == releaseNs && handoffAtNs == releaseNs) {
+                    displayAtNs = handoffAtNs = spacing.target(spacingDue, releaseNs);
+                    spaced = displayAtNs > releaseNs;
+                } else {
+                    spacing.reset();
+                }
+            }
             if (displayQueueDrop) {
                 dropForDisplayQueue(lastIndex, releaseNs);
                 shown = false;
@@ -855,6 +876,10 @@ final class MediaCodecFramePresenter {
             } else {
                 countRenderRelease(lastIndex, releaseNs, handoffAtNs, displayAtNs);
                 releaseOutputFrame(lastIndex, displayAtNs);
+                if (spaced && !spacingLogged) {
+                    spacingLogged = true;
+                    LimeLog.info("Adaptive spacing active, first timestamp adjustment ns=" + (displayAtNs - releaseNs));
+                }
                 // A codec handoff may block past the latch. Report the time the frame was
                 // ready to submit, before that wait, just as on the Choreographer path.
                 if (!exceedsRefresh && !fastVsyncPaced) r.vsyncPacer.reportPhaseSlack(releaseNs, 0);

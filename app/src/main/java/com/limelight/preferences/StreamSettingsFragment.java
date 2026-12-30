@@ -900,6 +900,14 @@ public abstract class StreamSettingsFragment extends PreferenceFragment {
         if (passthroughFormat.findIndexOfValue(passthroughFormat.getValue()) < 0) {
             passthroughFormat.setValue("auto");
         }
+        if (com.limelight.BuildConfig.APPLICATION_ID.endsWith(".spacing")) {
+            MaterialSwitchPreference spacing = new MaterialSwitchPreference(getActivity(), null);
+            spacing.setKey(PreferenceConfiguration.SPACING_KEY);
+            spacing.setTitle("Adaptive spacing (experiment)");
+            spacing.setSummary("60 fps Low latency, Standard release. Reconnect after changing.");
+            spacing.setDefaultValue(false);
+            ((PreferenceGroup) findPreference("category_display_main")).addPreference(spacing);
+        }
         Preference resPref = findPreference(PreferenceConfiguration.RESOLUTION_PREF_STRING);
         if (resPref instanceof ListPreference) {
             baseResolutionEntries = ((ListPreference) resPref).getEntries();

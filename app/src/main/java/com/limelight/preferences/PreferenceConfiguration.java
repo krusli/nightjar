@@ -345,6 +345,8 @@ public class PreferenceConfiguration extends SettingsCatalogGen {
     public int av1LowLatencyMode;
     /** MediaTek tuning profile ({@link #MTK_LOW_LATENCY_AUTO}, BOOST, OFF or TV_FULL_RATE). */
     public int mtkLowLatencyMode;
+    static final String SPACING_KEY = "experiment_adaptive_spacing";
+    public boolean adaptiveSpacing;
     /** Low-latency direct output release method ({@link #LOW_LATENCY_RELEASE_STANDARD} by default). */
     public int lowLatencyReleaseMode = LOW_LATENCY_RELEASE_STANDARD;
     /** Raw user-supplied custom MediaFormat decoder flags; empty by default. */

@@ -506,6 +506,8 @@ final class PreferenceReader {
         config.disableHevcLowLatency = config.hevcLowLatencyMode == HEVC_LOW_LATENCY_OFF;
         config.av1LowLatencyMode = PreferenceConfiguration.readAv1LowLatencyMode(prefs);
         config.mtkLowLatencyMode = PreferenceConfiguration.readMtkLowLatencyMode(prefs);
+        config.adaptiveSpacing = com.limelight.BuildConfig.APPLICATION_ID.endsWith(".spacing")
+                && prefs.getBoolean(PreferenceConfiguration.SPACING_KEY, false);
         config.lowLatencyReleaseMode = PreferenceConfiguration.readLowLatencyReleaseMode(prefs);
         config.customDecoderFlags = PreferenceConfiguration.readCustomDecoderFlags(prefs);
         config.phonePerformanceHints = prefs.getBoolean(PHONE_PERFORMANCE_HINTS_PREF_STRING, false);
