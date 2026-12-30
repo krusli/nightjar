@@ -858,11 +858,14 @@ final class MediaCodecFramePresenter {
                 if (directLowestLatency && !r.prefs.ultraLowLatency && !fastVsyncActive && !immediateActive
                         && !exceedsRefresh && !caughtUp && !displayQueueDrop && appliedAvOffsetMs == 0
                         && r.prefs.releaseMode() == PreferenceConfiguration.LOW_LATENCY_RELEASE_STANDARD
-                        && r.streamFrameRateMilliHz == 60_000 && !r.vsyncPacer.holdsForExternalDisplay()
+                        && !r.vsyncPacer.holdsForExternalDisplay()
                         && !r.vsyncPacer.adaptiveInUse() && !r.hostPhaseLock
                         && displayAtNs == releaseNs && handoffAtNs == releaseNs) {
-                    displayAtNs = handoffAtNs = spacing.target(spacingDue, releaseNs);
+                    int rate = r.streamFrameRateMilliHz;
+                    long latest = rate == 144_000 ? r.vsyncPacer.spacingDeadlineNs() : Long.MAX_VALUE;
+                    displayAtNs = handoffAtNs = spacing.target(spacingDue, releaseNs, rate, latest);
                     spaced = displayAtNs > releaseNs;
+                    if (spaced && rate == 144_000) r.vsyncPacer.noteSpacedTarget(displayAtNs);
                 } else {
                     spacing.reset();
                 }

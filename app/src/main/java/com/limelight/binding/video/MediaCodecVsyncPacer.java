@@ -52,6 +52,17 @@ final class MediaCodecVsyncPacer implements WrittenTimes.Screen {
     private final RefreshSlots.Slot vsyncRefreshSlot = new RefreshSlots.Slot();
     private final VsyncTimeline.LatchConflicts latchConflicts = new VsyncTimeline.LatchConflicts();
     private long previousFastReleaseNs;
+    private long latestImmediateNs;
+
+    // Keep a 1:1 timestamp inside the turn already assigned by fastDisplayNs.
+    // With no live grid the adaptive policy supplies its own bound.
+    long spacingDeadlineNs() {
+        return refreshSlot.vsyncNs == 0 ? Long.MAX_VALUE : latestImmediateNs;
+    }
+
+    void noteSpacedTarget(long targetNs) {
+        if (refreshSlot.vsyncNs != 0) refreshSlot.targetNs = targetNs;
+    }
     private long timelineSampleNs;
     private boolean liveDeadline;
     private volatile boolean slotPlateauLogged;
@@ -1063,6 +1074,7 @@ final class MediaCodecVsyncPacer implements WrittenTimes.Screen {
     }
 
     private long fastDisplayNs(long releaseNs, long vsyncNs, long intervalNs, long leadNs, boolean restart) {
+        latestImmediateNs = releaseNs;
         long previousTurnNs = restart ? 0 : refreshSlot.vsyncNs;
         boolean wasTargetStamped = !restart && previousTargetStamped;
         long previousTargetNs = refreshSlot.vsyncNs != 0 ? refreshSlot.targetNs : 0;
@@ -1102,6 +1114,7 @@ final class MediaCodecVsyncPacer implements WrittenTimes.Screen {
             // Return to immediate timestamps without reversing a pending pair,
             // including when a tight burst restarts right after a held frame.
             refreshSlot.targetNs = Math.max(releaseNs, previousTargetNs + 1);
+            latestImmediateNs = releaseNs + slackNs - 1;
             previousTargetStamped = false;
         } else if (previousTargetNs != 0 && refreshSlot.targetNs <= previousTargetNs) {
             // Enforce monotonic timestamps across held/edge/protected plans too
