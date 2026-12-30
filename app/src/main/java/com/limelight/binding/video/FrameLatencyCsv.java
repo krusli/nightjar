@@ -22,6 +22,12 @@ final class FrameLatencyCsv {
 
     static void appendRow(StringBuilder row, FrameLatencyStats.Frame frame, boolean vrr, long lost,
                           long dropped, long sampleNs, String frameRates, String clockColumns) {
+        appendRow(row, frame, vrr, lost, dropped, sampleNs, frameRates, clockColumns, false, false);
+    }
+
+    static void appendRow(StringBuilder row, FrameLatencyStats.Frame frame, boolean vrr, long lost,
+                          long dropped, long sampleNs, String frameRates, String clockColumns,
+                          boolean spacing, boolean enabled) {
         boolean rendered = "rendered".equals(frame.status);
         row.append(frame.number).append(',').append(frame.ptsUs).append(',');
         timestamp(row, frame.receiveNs).append(',');
@@ -61,6 +67,7 @@ final class FrameLatencyCsv {
         schedulerColumns(row, frame);
         row.append(',');
         ourStack(row, frame);
+        if (spacing) SpacingStats.appendCsv(row, enabled, frame.adaptiveSpacingNs);
         row.append('\n');
     }
 

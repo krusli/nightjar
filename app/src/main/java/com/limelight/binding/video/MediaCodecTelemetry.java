@@ -33,6 +33,7 @@ import com.limelight.utils.ProblemReport;
  */
 final class MediaCodecTelemetry {
     // 32 MiB holds ~20-25 minutes of per-frame 60 fps diagnostics before rotating (nightjar#7).
+    private static final String LATENCY_HEADER = FrameLatencyStats.csvHeader(SpacingStats.BUILD);
     static final long MAX_LATENCY_CSV_BYTES = 32 * 1024 * 1024;
     /** A picture of so many packets that its own length says how fast the network brings it. */
     static final int LARGE_PICTURE_BYTES = 48 * 1024;
@@ -326,7 +327,7 @@ final class MediaCodecTelemetry {
         File tmp = recordingFile(".tmp");
         File prev = recordingFile(".prev");
         if (closeLatencyCsv()) {
-            File source = r.latencyCsvBytes <= FrameLatencyStats.CSV_HEADER.length() && prev.isFile() ? prev : tmp;
+            File source = r.latencyCsvBytes <= LATENCY_HEADER.length() && prev.isFile() ? prev : tmp;
             File target = new File(r.context.getFilesDir(), MediaCodecDecoderRenderer.LATENCY_CSV_NAME);
             // File.renameTo need not replace an existing file on every platform.
             try {
@@ -355,8 +356,8 @@ final class MediaCodecTelemetry {
         }
         r.latencyCsv = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(
                 recordingFile(".tmp")), StandardCharsets.UTF_8));
-        r.latencyCsv.write(FrameLatencyStats.CSV_HEADER);
-        r.latencyCsvBytes = FrameLatencyStats.CSV_HEADER.length();
+        r.latencyCsv.write(LATENCY_HEADER);
+        r.latencyCsvBytes = LATENCY_HEADER.length();
     }
 
     void flushLatencyCsv() {
@@ -372,7 +373,8 @@ final class MediaCodecTelemetry {
                     }
                     openLatencyCsv(false);
                 }
-                r.latencyCsvBytes += r.frameLatencyStats.writeCsv(r.latencyCsv, r.hostFrameClock::clockOffset);
+                r.latencyCsvBytes += r.frameLatencyStats.writeCsv(r.latencyCsv, r.hostFrameClock::clockOffset,
+                        SpacingStats.BUILD, r.prefs.adaptiveSpacing);
                 r.latencyCsv.flush();
             } catch (IOException e) {
                 LimeLog.warning("Unable to write latency CSV: " + e);

@@ -65,6 +65,11 @@ class FrameLatencyStats {
             "sched_vsync_ns,sched_hold_ms,sched_late,queue_depth,residency_excess_ms,in_flight," +
             "drop_reason,release_timestamp_ns,handoff_ns,our_stack_ms\n";
 
+    static String csvHeader(boolean spacing) {
+        return spacing ? CSV_HEADER.substring(0, CSV_HEADER.length() - 1)
+                + ",adaptive_spacing_enabled,adaptive_spacing_ns\n" : CSV_HEADER;
+    }
+
     /** Reads the host-to-client clock offset and round trip (microseconds) into out[0..1]; false before an exchange. */
     interface ClockOffsetSource {
         boolean read(long[] out);
@@ -126,6 +131,7 @@ class FrameLatencyStats {
         long handoffNs;
         // Timestamp passed to releaseOutputBuffer(index, ns), 0 for the boolean overload or non-MediaCodec paths.
         long releaseTimestampNs;
+        long adaptiveSpacingNs = -1;
         long hostProcessingNs;
         // The frame's presentationTimeUs, the host's RTP timestamp in microseconds; -1 when unknown.
         long hostRtpUs = -1;
@@ -150,6 +156,7 @@ class FrameLatencyStats {
             outputIndex = -1;
             ptsUs = receiveNs = enqueueNs = inputNs = submitNs = outputNs = renderNs = 0;
             callbackReceivedNs = releaseNs = handoffNs = releaseTimestampNs = hostProcessingNs = 0;
+            adaptiveSpacingNs = -1;
             hostRtpUs = -1;
             hostTiming = null;
             previousOutputNs = previousReleaseNs = 0;
@@ -468,9 +475,18 @@ class FrameLatencyStats {
 
     void onOutputHandedOff(int index, long releaseNs, long displayAtNs, long releaseTimestampNs,
                            boolean hasRenderCallback) {
+        onOutputHandedOff(index, releaseNs, displayAtNs, releaseTimestampNs, hasRenderCallback, -1);
+    }
+
+    void onOutputHandedOff(int index, long releaseNs, long displayAtNs, long releaseTimestampNs,
+                           boolean hasRenderCallback, long adjustmentNs) {
         CompositorWatch cw = null;
         int releasedFrameNumber = -1;
         synchronized (this) {
+            if (adjustmentNs >= 0) {
+                Frame frame = outputTable.get(index);
+                if (frame != null) frame.adaptiveSpacingNs = adjustmentNs;
+            }
             if (onOutputReleasedLocked(index, releaseNs, displayAtNs, releaseTimestampNs, true, hasRenderCallback, true)) {
                 cw = compositorWatch;
                 if (lastRenderRelease != null) releasedFrameNumber = lastRenderRelease.number;
@@ -585,6 +601,7 @@ class FrameLatencyStats {
             frame.handoffNs = 0;
         }
         frame.releaseTimestampNs = 0;
+        frame.adaptiveSpacingNs = -1;
         metrics.undoLastRenderedFrameTime(releaseNs);
         frame.awaitingRender = false;
         if (pending.get(frame.ptsUs) == frame) {
@@ -1056,6 +1073,10 @@ class FrameLatencyStats {
     // takes its own lock, and one value is plenty for the few hundred ms a flush covers.
     // Returns the number of characters written; the CSV is ASCII, so that is also its byte count.
     long writeCsv(Writer writer, ClockOffsetSource clockOffset) throws IOException {
+        return writeCsv(writer, clockOffset, false, false);
+    }
+
+    long writeCsv(Writer writer, ClockOffsetSource clockOffset, boolean spacing, boolean enabled) throws IOException {
         long[] clock = new long[2];
         String clockColumns = clockOffset != null && clockOffset.read(clock) ?
                 clock[0] + "," + clock[1] : ",";
@@ -1077,7 +1098,8 @@ class FrameLatencyStats {
         StringBuilder rows = csvRows;
         rows.setLength(0);
         for (int i = 0; i < csvDrain.size(); i++) {
-            appendRow(rows, csvDrain.get(i), vrr, lost, dropped, sampleNs, frameRates, clockColumns);
+            FrameLatencyCsv.appendRow(rows, csvDrain.get(i), vrr, lost, dropped, sampleNs, frameRates,
+                    clockColumns, spacing, enabled);
         }
         long written = rows.length();
         if (written > 0) writer.append(rows);

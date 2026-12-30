@@ -586,6 +586,26 @@ final class MediaCodecFramePresenter {
 
     private final AdaptiveSpacing spacing = new AdaptiveSpacing();
     private boolean spacingLogged;
+    private final SpacingStats spacingStats = new SpacingStats();
+
+    String spacingSummary() {
+        if (!SpacingStats.BUILD || r.prefs == null) return "";
+        int rate = r.streamFrameRateMilliHz;
+        String reason = !r.prefs.adaptiveSpacing ? "off"
+                : r.prefs.ultraLowLatency || r.prefs.framePacing != PreferenceConfiguration.FRAME_PACING_MIN_LATENCY
+                        ? "requires Low latency"
+                : r.prefs.vrr ? "VRR on"
+                : r.vulkanRenderer != null ? "Vulkan on"
+                : r.upscaler != null ? "upscaling on"
+                : r.hostFrameTimes || r.prefs.releaseMode() != PreferenceConfiguration.LOW_LATENCY_RELEASE_STANDARD
+                        ? "requires Standard release"
+                : r.hostPhaseLock ? "phase lock active"
+                : AvSyncOffset.appliedOffsetMs() != 0 ? "A/V offset active"
+                : rate != 60_000 && rate != 144_000 ? "requires 60 or 144 fps"
+                : FramePacingPolicy.streamExceedsDisplayRefresh(rate, r.vsyncIntervalNs)
+                        ? "stream exceeds display rate" : null;
+        return spacingStats.summary(r.nowNs(), reason);
+    }
 
     int releaseNewestOutput(int outIndex, long ptsUs, BufferInfo info, long outputDrainStartNs) {
         long spacingDue = r.prefs.adaptiveSpacing ? r.nowNs() : 0;
@@ -853,7 +873,7 @@ final class MediaCodecFramePresenter {
             }
             // Only decorate a stock immediate timestamp. The existing slot planner,
             // catch-up, queue watch and host clock keep sole ownership of their turns.
-            boolean spaced = false;
+            long adjustmentNs = -1;
             if (r.prefs.adaptiveSpacing) {
                 if (directLowestLatency && !r.prefs.ultraLowLatency && !fastVsyncActive && !immediateActive
                         && !exceedsRefresh && !caughtUp && !displayQueueDrop && appliedAvOffsetMs == 0
@@ -864,8 +884,8 @@ final class MediaCodecFramePresenter {
                     int rate = r.streamFrameRateMilliHz;
                     long latest = rate == 144_000 ? r.vsyncPacer.spacingDeadlineNs() : Long.MAX_VALUE;
                     displayAtNs = handoffAtNs = spacing.target(spacingDue, releaseNs, rate, latest);
-                    spaced = displayAtNs > releaseNs;
-                    if (spaced && rate == 144_000) r.vsyncPacer.noteSpacedTarget(displayAtNs);
+                    if (rate == 60_000 || rate == 144_000) adjustmentNs = displayAtNs - releaseNs;
+                    if (adjustmentNs > 0 && rate == 144_000) r.vsyncPacer.noteSpacedTarget(displayAtNs);
                 } else {
                     spacing.reset();
                 }
@@ -877,9 +897,10 @@ final class MediaCodecFramePresenter {
                 countRenderRelease(lastIndex, releaseNs, handoffAtNs, 0L);
                 releaseOutputFrameImmediate(lastIndex, immediateZero);
             } else {
-                countRenderRelease(lastIndex, releaseNs, handoffAtNs, displayAtNs);
+                countRenderRelease(lastIndex, releaseNs, handoffAtNs, displayAtNs, adjustmentNs);
                 releaseOutputFrame(lastIndex, displayAtNs);
-                if (spaced && !spacingLogged) {
+                if (adjustmentNs >= 0) spacingStats.released(releaseNs, adjustmentNs);
+                if (adjustmentNs > 0 && !spacingLogged) {
                     spacingLogged = true;
                     LimeLog.info("Adaptive spacing active, first timestamp adjustment ns=" + (displayAtNs - releaseNs));
                 }
@@ -1046,8 +1067,13 @@ final class MediaCodecFramePresenter {
     }
 
     void countRenderRelease(int index, long releaseNs, long handoffAtNs, long releaseTimestampNs) {
+        countRenderRelease(index, releaseNs, handoffAtNs, releaseTimestampNs, -1);
+    }
+
+    private void countRenderRelease(int index, long releaseNs, long handoffAtNs, long releaseTimestampNs,
+                                    long adjustmentNs) {
         if (r.upscaler == null) {
-            r.frameLatencyStats.onOutputHandedOff(index, releaseNs, handoffAtNs, releaseTimestampNs, reportsRenderTimes());
+            r.frameLatencyStats.onOutputHandedOff(index, releaseNs, handoffAtNs, releaseTimestampNs, reportsRenderTimes(), adjustmentNs);
         } else {
             r.frameLatencyStats.onOutputReleased(index, releaseNs, rendersOnRelease(), reportsRenderTimes());
         }

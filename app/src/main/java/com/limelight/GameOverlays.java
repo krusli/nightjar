@@ -993,7 +993,9 @@ final class GameOverlays {
                 : (details != null && details.caps != null ? details.caps.hostVersion() : null);
         String appName = game.app != null ? game.app.getAppName() : game.getIntent().getStringExtra(Game.EXTRA_APP_NAME);
         String deviceModel = android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL;
-        return formatStreamDiagnostics(
+        String spacing = game.decoderRenderer == null ? "" : game.decoderRenderer.spacingSummary();
+        return (spacing.isEmpty() || game.prefConfig.enablePerfOverlay && latestRawPerf != null ? "" : spacing + "\n")
+                + formatStreamDiagnostics(
                 BuildConfig.VERSION_NAME,
                 android.os.Build.VERSION.SDK_INT,
                 deviceModel,

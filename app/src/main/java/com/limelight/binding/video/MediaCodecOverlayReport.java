@@ -357,6 +357,8 @@ final class MediaCodecOverlayReport {
                 Sdr10Policy.overlayColor((r.videoFormat & MoonBridge.VIDEO_FORMAT_MASK_10BIT) != 0, r.codecSelector.sdr10, r.currentHdrMode);
         String stream = r.reconfigure.streamWidth + " × " + r.reconfigure.streamHeight + " · " + codec + " · " + color;
         StringBuilder video = new StringBuilder();
+        String spacing = r.spacingSummary();
+        if (!spacing.isEmpty()) video.append(spacing).append('\n');
         video.append(stream).append('\n');
         video.append(r.context.getString(R.string.perf_overlay_resolution_source, r.context.getString(
                 r.prefs.resolutionFollowsScreen ?
@@ -459,6 +461,7 @@ final class MediaCodecOverlayReport {
                 networkMs, varianceMs, t.shownHostProcessingMs,
                 PerformanceOverlay.average(timings, FrameLatencyStats.HOST_SENT_STAGE), t.shownDecodeTimeMs,
                 PerformanceOverlay.average(timings, 2), !mediaCodec);
+        if (!spacing.isEmpty()) statsText = android.text.TextUtils.concat(spacing, "\n", statsText);
         statsText = PerformanceOverlay.withLine(statsText, displayLatency);
         statsText = PerformanceOverlay.withDecoderDrops(r.context, statsText, fps.decoderDrops);
         statsText = PerformanceOverlay.withLine(statsText, generationLine);

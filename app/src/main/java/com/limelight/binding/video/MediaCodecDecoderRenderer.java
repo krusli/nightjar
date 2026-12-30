@@ -373,6 +373,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     public boolean isCompositorKeepaliveLockedOn() { return compositorWatch.isLockedOn(); }
     public boolean isCallbackRecoveryLocked() { return compositorWatch.isCallbackRecoveryLocked(); }
     /** Concise actionable decoder/color/callback anomalies for Stream Doctor technical output, or empty. */
+    public String spacingSummary() { return framePresenter.spacingSummary(); }
     public String diagnosticSummary() { return MediaCodecOverlayReport.diagnosticSummary(this); }
     /**
      * The diagnostics report's picture check, from what every stream keeps, overlay on or off; empty before a picture.
